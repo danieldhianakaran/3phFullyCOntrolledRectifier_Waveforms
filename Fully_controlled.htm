@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>3-Phase Controlled Rectifier (All 6 Line Voltages)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f9fbfd;
+            color: #2c3e50;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .header h1 {
+            color: #1a365d;
+            margin-bottom: 8px;
+        }
+        .header p {
+            color: #555;
+            max-width: 800px;
+            margin: 0 auto;
+            line-height: 1.5;
+        }
+        .content {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .chart-container {
+            flex: 1;
+            min-width: 550px;
+            height: 500px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            padding: 15px;
+        }
+        .controls {
+            width: 300px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        label {
+            font-weight: 600;
+            color: #1a365d;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 10px;
+            border-radius: 5px;
+            background: #e0e7ff;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .value-display {
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            font-weight: bold;
+            color: #4338ca;
+        }
+        .info-box {
+            background: #f0f9ff;
+            border-left: 4px solid #3b82f6;
+            padding: 16px;
+            border-radius: 0 8px 8px 0;
+        }
+        .info-box h3 {
+            margin-top: 0;
+            color: #1e40af;
+        }
+        .explanation {
+            line-height: 1.6;
+            font-size: 14px;
+        }
+        ul {
+            padding-left: 20px;
+            margin: 10px 0;
+        }
+        li {
+            margin-bottom: 6px;
+        }
+        .formula {
+            background: #f8fafc;
+            padding: 10px;
+            border-radius: 6px;
+            font-family: monospace;
+            margin: 10px 0;
+            font-size: 15px;
+        }
+        @media (max-width: 900px) {
+            .content {
+                flex-direction: column;
+            }
+            .chart-container {
+                min-width: 100%;
+                height: 450px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>3-Phase Full-Wave Controlled Rectifier (All 6 Line Voltages)</h1>
+            <p>Includes VRY, VRB, VYB, VYR, VBR, VBY as per standard Indian notation.</p>
+        </div>
+
+        <div class="content">
+            <div class="chart-container">
+                <canvas id="rectifierChart"></canvas>
+            </div>
+
+            <div class="controls">
+                <div class="control-group">
+                    <label for="firingAngle">Firing Angle (α):</label>
+                    <input type="range" id="firingAngle" min="0" max="180" value="0" step="1" />
+                    <div class="value-display">
+                        <span>0°</span>
+                        <span id="angleValue">0°</span>
+                        <span>180°</span>
+                    </div>
+                </div>
+
+                <div class="info-box">
+                    <h3>Line Voltage Definitions</h3>
+                    <div class="explanation">
+                        <ul>
+                            <li><strong>VRY</strong> = VR - VY</li>
+                            <li><strong>VRB</strong> = VR - VB</li>
+                            <li><strong>VYB</strong> = VY - VB</li>
+                            <li><strong>VYR</strong> = VY - VR = -VRY</li>
+                            <li><strong>VBR</strong> = VB - VR = -VRB</li>
+                            <li><strong>VBY</strong> = VB - VY = -VYB</li>
+                        </ul>
+                        <p>Natural commutation occurs every 60° starting at 30°:</p>
+                        <ol>
+                            <li>30°–90° → VRY</li>
+                            <li>90°–150° → VRB</li>
+                            <li>150°–210° → VYB</li>
+                            <li>210°–270° → VYR</li>
+                            <li>270°–330° → VBR</li>
+                            <li>330°–390° → VBY</li>
+                        </ol>
+                        <div class="formula">
+                            V<sub>avg</sub> = (3√2/π)·V<sub>L-L(rms)</sub>·cos(α)
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize chart with empty data first
+        const ctx = document.getElementById('rectifierChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array.from({ length: 361 }, (_, i) => i), // 0 to 360
+                datasets: [
+                    { label: 'V_R', data: Array(361).fill(0), borderColor: '#ef4444', borderWidth: 1.5, pointRadius: 0 },
+                    { label: 'V_Y', data: Array(361).fill(0), borderColor: '#eab308', borderWidth: 1.5, pointRadius: 0 },
+                    { label: 'V_B', data: Array(361).fill(0), borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0 },
+
+                    { label: 'V_RY', data: Array(361).fill(0), borderColor: '#f97316', borderWidth: 1.8, borderDash: [5, 3], pointRadius: 0 },
+                    { label: 'V_RB', data: Array(361).fill(0), borderColor: '#10b981', borderWidth: 1.8, borderDash: [5, 3], pointRadius: 0 },
+                    { label: 'V_YB', data: Array(361).fill(0), borderColor: '#8b5cf6', borderWidth: 1.8, borderDash: [5, 3], pointRadius: 0 },
+                    { label: 'V_YR', data: Array(361).fill(0), borderColor: '#ec4899', borderWidth: 1.8, borderDash: [5, 3], pointRadius: 0 },
+                    { label: 'V_BR', data: Array(361).fill(0), borderColor: '#059669', borderWidth: 1.8, borderDash: [5, 3], pointRadius: 0 },
+                    { label: 'V_BY', data: Array(361).fill(0), borderColor: '#f59e0b', borderWidth: 1.8, borderDash: [5, 3], pointRadius: 0 },
+
+                    {
+                        label: 'Output Voltage (Vo)',
+                        data: Array(361).fill(0),
+                        borderColor: '#000000',
+                        backgroundColor: 'rgba(0,0,0,0.05)',
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        fill: true
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 0 },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Electrical Degrees' },
+                        min: 0,
+                        max: 360
+                    },
+                    y: {
+                        title: { display: true, text: 'Voltage (V)' },
+                        min: -600,
+                        max: 600,
+                        ticks: { stepSize: 200 }
+                    }
+                },
+                plugins: {
+                    legend: { position: 'top' },
+                    tooltip: { enabled: false }
+                }
+            }
+        });
+
+
+
+        // DOM elements
+        const firingAngleSlider = document.getElementById('firingAngle');
+        const angleValueDisplay = document.getElementById('angleValue');
+
+        let firingAngle = 0;
+        angleValueDisplay.textContent = firingAngle + '°';
+
+        firingAngleSlider.addEventListener('input', () => {
+            firingAngle = parseInt(firingAngleSlider.value);
+            angleValueDisplay.textContent = firingAngle + '°';
+            updateChart();
+        });
+
+        // Generate waveforms
+        function generateWaveforms() {
+            const points = [];
+            const vR = [], vY = [], vB = [];
+            const vRY = [], vRB = [], vYB = [], vYR = [], vBR = [], vBY = [];
+            const output = [];
+
+            // Assume 230V RMS phase voltage → peak = 230 * √2 ≈ 325V
+            const V_phase_peak = 230 * Math.sqrt(2); // ~325V
+
+            for (let deg = 0; deg <= 360; deg += 1) {
+                points.push(deg);
+
+                // Phase voltages (R, Y, B)
+                const rad = deg * Math.PI / 180;
+                const vr = V_phase_peak * Math.sin(rad);
+                const vy = V_phase_peak * Math.sin(rad - 2*Math.PI/3);
+                const vb = V_phase_peak * Math.sin(rad - 4*Math.PI/3);
+
+                vR.push(vr);
+                vY.push(vy);
+                vB.push(vb);
+
+                // Line-to-line voltages (as per standard notation)
+                const v_ry = vr - vy;
+                const v_rb = vr - vb;
+                const v_yb = vy - vb;
+                const v_yr = vy - vr;
+                const v_br = vb - vr;
+                const v_by = vb - vy;
+
+                vRY.push(v_ry);
+                vRB.push(v_rb);
+                vYB.push(v_yb);
+                vYR.push(v_yr);
+                vBR.push(v_br);
+                vBY.push(v_by);
+
+                // Determine output based on firing angle
+                let vOut = computeRectifiedOutput(deg, firingAngle, v_ry, v_rb, v_yb, v_yr, v_br, v_by);
+                output.push(vOut);
+            }
+
+            return { points, vR, vY, vB, vRY, vRB, vYB, vYR, vBR, vBY, output };
+        }
+
+        // Compute rectified output with firing angle delay
+        function computeRectifiedOutput(angle, alpha, v_ry, v_rb, v_yb, v_yr, v_br, v_by) {
+            // Normalize angle to [0, 360)
+            angle = ((angle % 360) + 360) % 360;
+
+            // Natural commutation points occur every 60° starting at 30°
+            // Intervals and corresponding active line voltage:
+            const intervals = [
+                { start: 30, end: 90, voltage: v_ry },   // VRY
+                { start: 90, end: 150, voltage: v_rb },  // VRB
+                { start: 150, end: 210, voltage: v_yb }, // VYB
+                { start: 210, end: 270, voltage: v_yr }, // VYR
+                { start: 270, end: 330, voltage: v_br }, // VBR
+                { start: 330, end: 390, voltage: v_by }  // VBY
+            ];
+
+            // Apply firing angle delay
+            for (const interval of intervals) {
+                const start = interval.start + alpha;
+                const end = interval.end + alpha;
+
+                // Handle wrap-around beyond 360
+                if (start <= 360 && angle >= start && angle < Math.min(end, 360)) {
+                    return interval.voltage;
+                }
+                if (end > 360 && (angle >= start || angle < end - 360)) {
+                    return interval.voltage;
+                }
+            }
+
+            // Fallback: should not occur in normal operation
+            return 0;
+        }
+
+        // Update chart
+        function updateChart() {
+            const { points, vR, vY, vB, vRY, vRB, vYB, vYR, vBR, vBY, output } = generateWaveforms();
+
+            chart.data.labels = points;
+            chart.data.datasets[0].data = vR;
+            chart.data.datasets[1].data = vY;
+            chart.data.datasets[2].data = vB;
+            chart.data.datasets[3].data = vRY;
+            chart.data.datasets[4].data = vRB;
+            chart.data.datasets[5].data = vYB;
+            chart.data.datasets[6].data = vYR;
+            chart.data.datasets[7].data = vBR;
+            chart.data.datasets[8].data = vBY;
+            chart.data.datasets[9].data = output;
+
+            chart.update('none');
+        }
+
+        // Initialize chart with real data
+        updateChart();
+    </script>
+</body>
+</html>
+
+
