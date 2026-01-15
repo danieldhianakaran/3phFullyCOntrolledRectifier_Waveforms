@@ -151,6 +151,15 @@
                         <span id="angleValue">0°</span>
                         <span>180°</span>
                     </div>
+                    <label>Load Type:</label>
+                        <div>
+                            <input type="radio" id="loadRL" name="loadType" value="RL" checked />
+                            <label for="loadRL" style="display:inline; font-weight:normal;">RL Load (Continuous)</label>
+                        </div>
+                        <div>
+                            <input type="radio" id="loadR" name="loadType" value="R" />
+                            <label for="loadR" style="display:inline; font-weight:normal;">R Load (Discontinuous)</label>
+                        </div>
                 </div>
 
                 <div class="info-box">
@@ -164,7 +173,7 @@
                             <li><strong>VBR</strong> = VB - VR = -VRB</li>
                             <li><strong>VBY</strong> = VB - VY = -VYB</li>
                         </ul>
-                        <p>Natural commutation occurs every 60° starting at 30°:</p>
+                        <p>For RL Load Natural commutation occurs every 60° starting at 30°:</p>
                         <ol>
                             <li>30°–90° → VRY</li>
                             <li>90°–150° → VRB</li>
@@ -173,9 +182,7 @@
                             <li>270°–330° → VBR</li>
                             <li>330°–390° → VBY</li>
                         </ol>
-                        <div class="formula">
-                            V<sub>avg</sub> = (3√2/π)·V<sub>L-L(rms)</sub>·cos(α)
-                        </div>
+                        
                     </div>
                 </div>
             </div>
@@ -183,6 +190,8 @@
     </div>
 
     <script>
+        const loadTypeRL = document.getElementById('loadRL');
+        const loadTypeR = document.getElementById('loadR');
         // Initialize chart with empty data first
         const ctx = document.getElementById('rectifierChart').getContext('2d');
         const chart = new Chart(ctx, {
@@ -252,7 +261,7 @@
         });
 
         // Generate waveforms
-        function generateWaveforms() {
+        function generateWaveforms(loadType = 'RL') {
             const points = [];
             const vR = [], vY = [], vB = [];
             const vRY = [], vRB = [], vYB = [], vYR = [], vBR = [], vBY = [];
@@ -290,7 +299,7 @@
                 vBY.push(v_by);
 
                 // Determine output based on firing angle
-                let vOut = computeRectifiedOutput(deg, firingAngle, v_ry, v_rb, v_yb, v_yr, v_br, v_by);
+                let vOut = computeRectifiedOutput(deg, firingAngle, v_ry, v_rb, v_yb, v_yr, v_br, v_by,loadType);
                 output.push(vOut);
             }
 
@@ -298,6 +307,42 @@
         }
 
         // Compute rectified output with firing angle delay
+        function computeRectifiedOutput(angle, alpha, v_ry, v_rb, v_yb, v_yr, v_br, v_by, loadType = 'RL') {
+            // Original RL logic
+            angle = ((angle % 360) + 360) % 360;
+            const intervals = [
+                { start: 30, end: 90, voltage: v_ry },
+                { start: 90, end: 150, voltage: v_rb },
+                { start: 150, end: 210, voltage: v_yb },
+                { start: 210, end: 270, voltage: v_yr },
+                { start: 270, end: 330, voltage: v_br },
+                { start: 330, end: 390, voltage: v_by }
+            ];
+
+            let vOut = 0;
+
+            for (const interval of intervals) {
+                const start = interval.start + alpha;
+                const end = interval.end + alpha;
+
+                if (start <= 360 && angle >= start && angle < Math.min(end, 360)) {
+                    vOut = interval.voltage;
+                    break;
+                }
+                if (end > 360 && (angle >= start || angle < end - 360)) {
+                    vOut = interval.voltage;
+                    break;
+                }
+            }
+
+            // For R load: clip negative output to zero
+            if (loadType === 'R') {
+                vOut = Math.max(0, vOut);
+            }
+
+            return vOut;
+        }
+        /***
         function computeRectifiedOutput(angle, alpha, v_ry, v_rb, v_yb, v_yr, v_br, v_by) {
             // Normalize angle to [0, 360)
             angle = ((angle % 360) + 360) % 360;
@@ -330,10 +375,13 @@
             // Fallback: should not occur in normal operation
             return 0;
         }
+        **/
 
         // Update chart
         function updateChart() {
-            const { points, vR, vY, vB, vRY, vRB, vYB, vYR, vBR, vBY, output } = generateWaveforms();
+            const loadType = loadTypeR.checked ? 'R' : 'RL';
+            const { points, vR, vY, vB, vRY, vRB, vYB, vYR, vBR, vBY, output } = generateWaveforms(loadType);
+            //const { points, vR, vY, vB, vRY, vRB, vYB, vYR, vBR, vBY, output } = generateWaveforms();
 
             chart.data.labels = points;
             chart.data.datasets[0].data = vR;
